@@ -93,6 +93,16 @@ export function entrar(email: string, senha: string): Promise<Sessao> {
   return requisitar('/auth/login', { metodo: 'POST', corpo: { email, senha } })
 }
 
+// Entra sem cadastro: a API cria uma conta temporária (24 h) com um perfil de exemplo.
+export function entrarComoVisitante(): Promise<Sessao> {
+  return requisitar('/auth/visitante', { metodo: 'POST' })
+}
+
+// Contas de visitante usam um domínio reservado (o mesmo da API).
+export function ehVisitante(email: string): boolean {
+  return email.toLowerCase().endsWith('@visitante.radar-estagios.invalid')
+}
+
 export function criarConta(email: string, senha: string): Promise<Sessao> {
   return requisitar('/auth/cadastro', { metodo: 'POST', corpo: { email, senha } })
 }

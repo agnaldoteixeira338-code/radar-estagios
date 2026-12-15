@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import type { Usuario, UsuarioComSenha, UsuariosRepositorio } from './tipos';
+import { DOMINIO_VISITANTE } from './visitante';
 
 const VIOLACAO_UNICIDADE = '23505'; // código do PostgreSQL para "valor duplicado"
 
@@ -22,6 +23,14 @@ export function criarUsuariosRepositorio(pool: Pool): UsuariosRepositorio {
 
     async excluir(id) {
       await pool.query('DELETE FROM usuarios WHERE id = $1', [id]);
+    },
+
+    async excluirVisitantesAntigos(criadasAntesDe) {
+      const { rowCount } = await pool.query('DELETE FROM usuarios WHERE email LIKE $1 AND criado_em < $2', [
+        `%@${DOMINIO_VISITANTE}`,
+        criadasAntesDe,
+      ]);
+      return rowCount ?? 0;
     },
 
     async criar({ nome, email, senhaHash }) {

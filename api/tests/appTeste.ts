@@ -1,5 +1,6 @@
 import { criarApp, type Dependencias } from '../src/app';
 import type { Usuario, UsuarioComSenha, UsuariosRepositorio } from '../src/auth/tipos';
+import { ehEmailVisitante } from '../src/auth/visitante';
 import type { Perfil, PerfisRepositorio } from '../src/perfil/tipos';
 import { criarRepositorioFalso } from './repositorioFalso';
 
@@ -7,7 +8,7 @@ export const SEGREDO_TESTE = 'segredo-de-teste-com-mais-de-32-caracteres!!';
 
 // Repositório de usuários na memória, sem banco.
 export function criarUsuariosFalso() {
-  const usuarios: UsuarioComSenha[] = [];
+  const usuarios: (UsuarioComSenha & { criadoEm: Date })[] = [];
   let proximoId = 0; // como no banco: ids nunca são reaproveitados, mesmo após excluir
   const repositorio: UsuariosRepositorio = {
     async buscarPorEmail(email) {
@@ -21,10 +22,15 @@ export function criarUsuariosFalso() {
       const i = usuarios.findIndex((u) => u.id === id);
       if (i >= 0) usuarios.splice(i, 1);
     },
+    async excluirVisitantesAntigos(criadasAntesDe) {
+      const antigas = usuarios.filter((u) => ehEmailVisitante(u.email) && u.criadoEm < criadasAntesDe);
+      for (const u of antigas) usuarios.splice(usuarios.indexOf(u), 1);
+      return antigas.length;
+    },
     async criar({ nome, email, senhaHash }) {
       if (usuarios.some((u) => u.email.toLowerCase() === email.toLowerCase())) return null;
       proximoId += 1;
-      const novo: UsuarioComSenha = { id: proximoId, nome, email, senhaHash };
+      const novo = { id: proximoId, nome, email, senhaHash, criadoEm: new Date() };
       usuarios.push(novo);
       const publico: Usuario = { id: novo.id, nome, email };
       return publico;
@@ -58,6 +64,7 @@ export function criarAppTeste(sobrescrever: Partial<Dependencias> = {}) {
     limiteTentativasLogin: 1000,
     limiteGeralRequisicoes: 100000,
     custoBcrypt: 4, // mínimo do bcrypt: deixa os testes rápidos (produção usa 12)
+    limiteVisitantes: 1000,
     ...sobrescrever,
   });
 }

@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { conferirSenha } from '../auth/seguranca';
 import type { UsuariosRepositorio } from '../auth/tipos';
+import { ehEmailVisitante } from '../auth/visitante';
 import { PERFIL_VAZIO, type PerfisRepositorio } from '../perfil/tipos';
 import type { VagasRepositorio } from '../vagas/tipos';
 
@@ -45,7 +46,15 @@ export function criarContaRouter(
 
   // DELETE /conta   corpo: { "senha": "..." }
   // Exige a senha de novo: assim um token roubado ou um clique sem querer não apagam a conta.
+  // Exceção: a conta de visitante não tem senha conhecida e é temporária, então sai sem senha.
   router.delete('/', limitador, async (req, res) => {
+    const usuarioLogado = await usuarios.buscarPorId(req.usuarioId!);
+    if (usuarioLogado && ehEmailVisitante(usuarioLogado.email)) {
+      await usuarios.excluir(usuarioLogado.id);
+      res.status(204).end();
+      return;
+    }
+
     const senha = req.body?.senha;
     if (typeof senha !== 'string' || !senha) {
       res.status(400).json({ erro: 'Informe sua senha para confirmar a exclusão' });

@@ -1,8 +1,16 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Router, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { conferirSenha, gerarHashSenha, gerarToken, HASH_FALSO } from '../auth/seguranca';
 import type { UsuariosRepositorio } from '../auth/tipos';
 import { validarCadastro, validarLogin } from '../auth/validacao';
+import {
+  DOMINIO_VISITANTE,
+  ehEmailVisitante,
+  PERFIL_VISITANTE,
+  VALIDADE_VISITANTE_HORAS,
+} from '../auth/visitante';
+import type { PerfisRepositorio } from '../perfil/tipos';
 
 export interface OpcoesAuth {
   segredoJwt: string;
@@ -10,9 +18,16 @@ export interface OpcoesAuth {
   limiteTentativas?: number;
   // Custo do bcrypt; só os testes usam um valor menor (padrão: CUSTO_BCRYPT = 12).
   custoBcrypt?: number;
+  // Máximo de acessos de visitante por IP a cada 15 minutos (padrão: 20).
+  limiteVisitantes?: number;
 }
 
-export function criarAuthRouter(usuarios: UsuariosRepositorio, autenticar: RequestHandler, opcoes: OpcoesAuth) {
+export function criarAuthRouter(
+  usuarios: UsuariosRepositorio,
+  perfis: PerfisRepositorio,
+  autenticar: RequestHandler,
+  opcoes: OpcoesAuth,
+) {
   const router = Router();
 
   // Bloqueia quem tenta muitas senhas seguidas (ataque de força bruta).
@@ -32,6 +47,11 @@ export function criarAuthRouter(usuarios: UsuariosRepositorio, autenticar: Reque
       return;
     }
     const { nome, email, senha } = validacao.dados;
+    // O domínio das contas de visitante é reservado: ninguém cria conta "normal" nele.
+    if (ehEmailVisitante(email)) {
+      res.status(400).json({ erro: 'Use um e-mail válido' });
+      return;
+    }
 
     const usuario = await usuarios.criar({ nome, email, senhaHash: await gerarHashSenha(senha, opcoes.custoBcrypt) });
     if (!usuario) {
@@ -60,6 +80,33 @@ export function criarAuthRouter(usuarios: UsuariosRepositorio, autenticar: Reque
     }
     const usuario = { id: encontrado.id, nome: encontrado.nome, email: encontrado.email };
     res.json({ token: gerarToken(usuario.id, opcoes.segredoJwt), usuario });
+  });
+
+  // Limita quantas contas de visitante um mesmo IP cria (evita encher o banco de propósito).
+  const limitadorVisitante = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: opcoes.limiteVisitantes ?? 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { erro: 'Muitos acessos de visitante. Tente de novo em alguns minutos.' },
+  });
+
+  // POST /auth/visitante -> 201 { token, usuario }
+  // Cria uma conta temporária com perfil de exemplo, para conhecer o sistema sem cadastro.
+  // A senha é aleatória e não é devolvida: só dá para entrar por este botão.
+  router.post('/visitante', limitadorVisitante, async (_req, res) => {
+    // Aproveita para apagar as contas de visitante vencidas.
+    await usuarios.excluirVisitantesAntigos(new Date(Date.now() - VALIDADE_VISITANTE_HORAS * 60 * 60 * 1000));
+
+    const usuario = await usuarios.criar({
+      nome: 'Visitante',
+      email: `visitante-${randomUUID()}@${DOMINIO_VISITANTE}`,
+      senhaHash: await gerarHashSenha(randomBytes(32).toString('hex'), opcoes.custoBcrypt),
+    });
+    if (!usuario) throw new Error('Não foi possível criar a conta de visitante');
+    await perfis.salvar(usuario.id, PERFIL_VISITANTE);
+
+    res.status(201).json({ token: gerarToken(usuario.id, opcoes.segredoJwt), usuario });
   });
 
   // GET /auth/eu -> dados de quem está logado
