@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { buscarPerfil, ErroApi, perfilVazio, type Sessao } from '../api'
+import { buscarPerfil, ehVisitante, ErroApi, perfilVazio, type Sessao } from '../api'
 import { Cabecalho, type Aba } from '../componentes/Cabecalho'
 import { MinhaConta } from '../componentes/MinhaConta'
 import { Painel } from './Painel'
@@ -38,11 +38,19 @@ export function AreaLogada({ sessao, aoSair, aoExcluirConta }: Props) {
     }
   }, [sessao.token, aoSair])
 
+  const visitante = ehVisitante(sessao.usuario.email)
+
   if (lendoPrivacidade) return <Privacidade aoVoltar={() => setLendoPrivacidade(false)} />
 
   return (
     <div className="painel">
-      <Cabecalho email={sessao.usuario.email} aba={aba ?? 'vagas'} aoMudarAba={setAba} aoSair={aoSair} />
+      <Cabecalho email={visitante ? 'Visitante' : sessao.usuario.email} aba={aba ?? 'vagas'} aoMudarAba={setAba} aoSair={aoSair} />
+      {visitante && (
+        <p className="aviso-visitante" role="note">
+          Você está como visitante, com um perfil de exemplo. Pode mudar o perfil e marcar candidaturas à vontade: esta
+          conta é apagada sozinha em 24 horas.
+        </p>
+      )}
       {aba === null && <p className="sutil">Carregando…</p>}
       {aba === 'vagas' && <Painel token={sessao.token} aoSair={aoSair} />}
       {aba === 'perfil' && (
@@ -59,6 +67,7 @@ export function AreaLogada({ sessao, aoSair, aoExcluirConta }: Props) {
           <MinhaConta
             token={sessao.token}
             email={sessao.usuario.email}
+            visitante={visitante}
             aoExcluir={aoExcluirConta}
             aoSair={aoSair}
             verPrivacidade={() => setLendoPrivacidade(true)}

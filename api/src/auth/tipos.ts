@@ -16,4 +16,6 @@ export interface UsuariosRepositorio {
   criar(dados: { nome: string | null; email: string; senhaHash: string }): Promise<Usuario | null>;
   // Apaga a conta; perfil e candidaturas vão junto (ON DELETE CASCADE no banco).
   excluir(id: number): Promise<void>;
+  // Apaga as contas de visitante criadas antes da data informada; devolve quantas apagou.
+  excluirVisitantesAntigos(criadasAntesDe: Date): Promise<number>;
 }

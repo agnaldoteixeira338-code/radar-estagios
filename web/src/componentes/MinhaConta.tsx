@@ -4,13 +4,14 @@ import { baixarMeusDados, ErroApi, excluirConta } from '../api'
 interface Props {
   token: string
   email: string
+  visitante?: boolean
   aoExcluir: () => void
   aoSair: () => void
   verPrivacidade: () => void
 }
 
 // Direitos da pessoa sobre os próprios dados (LGPD): baixar tudo e excluir a conta.
-export function MinhaConta({ token, email, aoExcluir, aoSair, verPrivacidade }: Props) {
+export function MinhaConta({ token, email, visitante = false, aoExcluir, aoSair, verPrivacidade }: Props) {
   const [confirmando, setConfirmando] = useState(false)
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState<string | null>(null)
@@ -23,6 +24,21 @@ export function MinhaConta({ token, email, aoExcluir, aoSair, verPrivacidade }: 
     } catch (e) {
       if ((e as ErroApi).status === 401) aoSair()
       else setErro(`Não foi possível baixar seus dados. ${(e as Error).message}`)
+    }
+  }
+
+  // A conta de visitante não tem senha conhecida: sai apagando tudo, sem confirmação por senha.
+  async function encerrarVisita() {
+    if (ocupado) return
+    setErro(null)
+    setOcupado(true)
+    try {
+      await excluirConta('', token)
+      aoExcluir()
+    } catch (e) {
+      if ((e as ErroApi).status === 401) aoSair()
+      else setErro((e as Error).message)
+      setOcupado(false)
     }
   }
 
@@ -43,6 +59,31 @@ export function MinhaConta({ token, email, aoExcluir, aoSair, verPrivacidade }: 
       else setErro((e as Error).message)
       setOcupado(false)
     }
+  }
+
+  if (visitante) {
+    return (
+      <section className="bloco" aria-labelledby="titulo-conta">
+        <h2 id="titulo-conta">Conta de visitante</h2>
+        <p className="sutil">
+          Esta conta é temporária e é apagada sozinha em 24 horas. Para guardar seu perfil de verdade, saia e crie uma
+          conta.{' '}
+          <button type="button" className="link" onClick={verPrivacidade}>
+            Aviso de privacidade
+          </button>
+        </p>
+        <div className="acoes-conta">
+          <button type="button" className="botao-perigo" onClick={encerrarVisita} disabled={ocupado}>
+            {ocupado ? 'Apagando…' : 'Encerrar visita e apagar agora'}
+          </button>
+        </div>
+        {erro && (
+          <p className="erro" role="alert">
+            {erro}
+          </p>
+        )}
+      </section>
+    )
   }
 
   return (

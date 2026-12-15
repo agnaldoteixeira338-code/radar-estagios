@@ -2,7 +2,7 @@
 
 Sistema que coleta vagas de estágio automaticamente e calcula, para cada pessoa cadastrada, a compatibilidade de cada vaga com o perfil dela (o que sabe, formatura, inglês e modalidade preferida), mostrando o motivo de cada nota.
 
-**🔗 No ar:** https://radar-estagios.onrender.com
+**🔗 No ar:** https://radar-estagios.onrender.com: sem cadastro, clique em **"Entrar como visitante"** na tela de login.
 
 > Hospedado no plano gratuito do Render: depois de um tempo sem uso, o primeiro acesso pode levar até ~50 segundos enquanto a API "acorda".
 
@@ -26,6 +26,7 @@ Copie `api/.env.example` para `api/.env` e preencha `DATABASE_URL` com a string 
 - Mesma resposta e tempo parecido para "senha errada" e "e-mail não cadastrado", para não revelar quem tem conta.
 - Limite de 10 tentativas de login/cadastro (e de senha na exclusão de conta) por IP a cada 15 minutos, e de 600 requisições gerais por IP a cada 15 minutos.
 - A API não liga sem um `JWT_SECRET` forte configurado.
+- **Acesso de visitante:** cada visitante ganha uma conta temporária só dele (e-mail num domínio reservado `.invalid`, senha aleatória que ninguém conhece), com um perfil de exemplo. Essas contas são apagadas depois de 24 horas, o domínio delas não pode ser usado no cadastro normal e há limite de 20 acessos de visitante por IP a cada 15 minutos.
 - Cada requisição autenticada confere se a conta ainda existe: o token de uma conta excluída para de funcionar na hora.
 - Cabeçalhos de segurança HTTP (helmet), CORS fechado por padrão (liberado só para as origens em `CORS_ORIGENS`), corpo limitado a 100 KB e erros sem detalhes internos.
 - Links de vagas só são aceitos e exibidos se forem `http(s)` (bloqueia `javascript:` e similares).
@@ -52,12 +53,13 @@ npm test        # testes automatizados
 |---|---|
 | `GET /health` | Verifica se a API está no ar |
 | `POST /auth/cadastro` | Cria uma conta. Corpo: `{ "email", "senha" }` (senha com 8+ caracteres; `nome` é opcional). Devolve `{ token, usuario }` |
+| `POST /auth/visitante` | Entra sem cadastro: cria uma conta temporária (24 h) com perfil de exemplo. Devolve `{ token, usuario }` |
 | `POST /auth/login` | Entra na conta. Corpo: `{ "email", "senha" }`. Devolve `{ token, usuario }` |
 | `GET /auth/eu` | Dados de quem está logado. Cabeçalho: `Authorization: Bearer <token>` |
 | `GET /catalogo` | Lista pública das tecnologias que podem ser marcadas no perfil (`id`, `nome`, `categoria`) |
 | `GET /perfil` | Perfil de quem está logado (vazio se ainda não preencheu). Exige login |
 | `GET /conta/dados` | Baixa tudo o que o sistema guarda sobre quem está logado (conta, perfil, candidaturas). Exige login |
-| `DELETE /conta` | Exclui a conta, o perfil e as candidaturas. Corpo: `{ "senha" }` (confirmação). Exige login |
+| `DELETE /conta` | Exclui a conta, o perfil e as candidaturas. Corpo: `{ "senha" }` (confirmação; a conta de visitante sai sem senha). Exige login |
 | `PUT /perfil` | Salva o perfil. Corpo: `{ "habilidades": ["react", "sql"], "formatura": "2028-01" ou null, "nivelIngles": "basico" \| "intermediario" \| "avancado" \| "fluente", "modalidades": ["presencial", "hibrido", "remoto"] }`. Exige login |
 | `GET /vagas?modalidade=presencial&limite=20` | Lista as vagas com a nota calculada para o perfil de quem está logado, da maior para a menor. `modalidade`: `presencial`, `hibrido` ou `remoto`; `limite`: 1 a 100. Exige login |
 | `PATCH /vagas/:id/status` | Atualiza o status da candidatura de quem está logado. Corpo: `{ "status": "enviada" }` (`pendente`, `enviada`, `entrevista`, `recusada` ou `sem_interesse`). Exige login |

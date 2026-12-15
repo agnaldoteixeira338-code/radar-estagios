@@ -20,6 +20,7 @@ export interface Dependencias {
   limiteTentativasLogin?: number;
   limiteGeralRequisicoes?: number; // por IP a cada 15 minutos (padrão: 600)
   custoBcrypt?: number; // só os testes trocam; produção usa o padrão (12)
+  limiteVisitantes?: number; // contas de visitante por IP a cada 15 minutos (padrão: 20)
   // Endereços (origens) do painel que podem chamar a API pelo navegador.
   // Vazio: só a mesma origem (em desenvolvimento o Vite repassa as chamadas, então não precisa).
   origensPermitidas?: string[];
@@ -55,10 +56,11 @@ export function criarApp(dependencias: Dependencias) {
   app.use('/health', healthRouter);
   app.use(
     '/auth',
-    criarAuthRouter(dependencias.usuariosRepositorio, autenticar, {
+    criarAuthRouter(dependencias.usuariosRepositorio, dependencias.perfisRepositorio, autenticar, {
       segredoJwt: dependencias.segredoJwt,
       limiteTentativas: dependencias.limiteTentativasLogin,
       custoBcrypt: dependencias.custoBcrypt,
+      limiteVisitantes: dependencias.limiteVisitantes,
     }),
   );
   app.use('/catalogo', criarCatalogoRouter());

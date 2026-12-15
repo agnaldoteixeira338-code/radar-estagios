@@ -7,6 +7,7 @@ import { validarNovaConta } from './telas/validacao'
 
 const CHAVE_TOKEN = 'radar-estagios:token'
 const USUARIO = { id: 1, nome: null, email: 'agnaldo@exemplo.com' }
+const VISITANTE = { id: 9, nome: 'Visitante', email: 'visitante-abc@visitante.radar-estagios.invalid' }
 
 const CATALOGO = [
   { id: 'javascript', nome: 'JavaScript', categoria: 'Linguagens' },
@@ -64,6 +65,7 @@ function simularApi(sobrescrever: Record<string, Rota> = {}) {
     'GET /api/auth/eu': () => json(USUARIO),
     'POST /api/auth/login': () => json({ token: 'token-novo', usuario: USUARIO }),
     'POST /api/auth/cadastro': () => json({ token: 'token-novo', usuario: USUARIO }, 201),
+    'POST /api/auth/visitante': () => json({ token: 'token-visitante', usuario: VISITANTE }, 201),
     'GET /api/vagas': () => json({ total: VAGAS.length, vagas: structuredClone(VAGAS) }),
     'GET /api/catalogo': () => json({ tecnologias: CATALOGO }),
     'GET /api/perfil': () => json(PERFIL_PREENCHIDO),
@@ -576,5 +578,34 @@ describe('Painel', () => {
     render(<App />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as vagas. Erro interno no servidor')
+  })
+})
+
+describe('Visitante', () => {
+  it('entra sem cadastro, mostra "Visitante" no topo e o aviso de conta temporária', async () => {
+    const fetchSimulado = simularApi()
+    render(<App />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar como visitante' }))
+
+    expect(await screen.findByText('Visitante')).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent('apagada sozinha em 24 horas')
+    expect(screen.queryByText(VISITANTE.email)).not.toBeInTheDocument()
+    expect(localStorage.getItem(CHAVE_TOKEN)).toBe('token-visitante')
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/auth/visitante', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('encerra a visita e apaga a conta sem pedir senha', async () => {
+    const fetchSimulado = simularApi({ 'GET /api/auth/eu': () => json(VISITANTE) })
+    logado()
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Meu perfil' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Encerrar visita e apagar agora' }))
+
+    expect(await screen.findByLabelText('E-mail')).toBeInTheDocument()
+    expect(localStorage.getItem(CHAVE_TOKEN)).toBeNull()
+    expect(fetchSimulado).toHaveBeenCalledWith('/api/conta', expect.objectContaining({ method: 'DELETE' }))
+    expect(screen.queryByLabelText('Digite sua senha para confirmar')).not.toBeInTheDocument()
   })
 })
